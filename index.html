@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>初期条件を変えて、物体を運動させてみよう！</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* --- 全体レイアウト --- */
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0; padding: 0; 
+            background: #f8f9fa; color: #333; 
+            height: 100vh; display: flex; flex-direction: column; overflow: hidden; 
+            touch-action: none; 
+        }
+        
+        /* ヘッダー */
+        header { 
+            padding: 4px 10px; background: #fff; height: 125px; flex: 0 0 125px;
+            display: flex; flex-direction: column; justify-content: center; gap: 4px;
+            border-bottom: 1px solid #ddd; box-shadow: 0 2px 5px rgba(0,0,0,0.05); z-index: 20;
+        }
+
+        .header-top { display: flex; justify-content: space-between; align-items: center; height: 32px; }
+        
+        /* スライダーエリア */
+        .slider-row { 
+            display: flex; align-items: center; gap: 10px; height: 24px; padding: 0 4px;
+            background: #f8f9fa; border-radius: 4px; border: 1px solid #e9ecef;
+        }
+        .time-slider-container { flex: 1; display: flex; align-items: center; }
+        input[type="range"].time-slider { 
+            width: 100%; cursor: pointer; height: 6px; 
+            accent-color: #007bff; 
+        }
+        .time-label { font-family: monospace; font-size: 0.8rem; font-weight: bold; width: 50px; text-align: right; color: #555; }
+        .duration-label { font-family: monospace; font-size: 0.7rem; color: #999; width: 40px; text-align: left; margin-left: 5px;}
+
+        .header-bottom { display: flex; align-items: center; gap: 8px; height: 60px; overflow-x: auto; padding-bottom: 2px; }
+        .app-title { font-weight: 800; font-size: 1.0rem; color: #333; display: flex; align-items: center; gap: 8px;}
+
+        /* --- コントロールUI --- */
+        .control-group {
+            display: flex; flex-direction: column; gap: 2px;
+            border-right: 1px solid #eee; padding-right: 8px; margin-right: 4px;
+            flex-shrink: 0;
+        }
+        .control-group-label { font-size: 0.6rem; font-weight: bold; color: #888; margin-bottom: 1px; }
+        .btn-row { display: flex; gap: 4px; }
+
+        .preset-btn {
+            font-size: 0.65rem; padding: 3px 8px; border-radius: 4px; cursor: pointer;
+            border: 1px solid #ced4da; background: #fff; color: #555; transition: 0.2s; white-space: nowrap;
+        }
+        .preset-btn:hover { background: #e9ecef; }
+        .preset-btn.active { background: #007bff; color: white; border-color: #0056b3; font-weight: bold; }
+        
+        .toggle-btn {
+            font-size: 0.65rem; padding: 3px 8px; border-radius: 4px; cursor: pointer;
+            border: 1px solid #adb5bd; background: #fff; color: #666; transition: 0.2s; white-space: nowrap;
+            display: flex; align-items: center; gap: 4px;
+        }
+        .toggle-btn:hover { background: #f1f3f5; }
+        .toggle-btn.active { background: #6c757d; color: white; border-color: #545b62; }
+        .toggle-indicator { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #ccc; }
+        .toggle-btn.active .toggle-indicator { background: #76ff03; box-shadow: 0 0 3px #76ff03; }
+
+        .param-box { 
+            background: #f1f3f5; padding: 2px 8px; border-radius: 6px; 
+            min-width: 90px; display: flex; flex-direction: column; justify-content: center; height: 46px;
+            flex-shrink: 0; transition: opacity 0.2s;
+        }
+        .param-box.speed-box { background: #fff0f3; border: 1px solid #ffdeeb; }
+        .param-box.strobe-box { background: #f3f0ff; border: 1px solid #e0cffc; }
+        
+        .param-box.disabled { opacity: 0.6; pointer-events: none; filter: grayscale(100%); }
+
+        .param-label { font-size: 0.6rem; color: #555; font-weight: bold; display: flex; justify-content: space-between; }
+        .param-val { color: #007bff; font-family: monospace; font-size: 0.8rem; }
+        .speed-val { color: #e83e8c; font-family: monospace; font-size: 0.8rem; }
+        .strobe-val { color: #6610f2; font-family: monospace; font-size: 0.8rem; }
+        
+        input[type="range"] { width: 100%; cursor: pointer; margin: 2px 0 0 0; height: 10px; }
+        select { font-size: 0.7rem; padding: 1px; }
+
+        .strobe-btn {
+            background: #fff; border: 2px solid #6610f2; color: #6610f2;
+            padding: 3px 8px; border-radius: 20px; font-weight: bold; font-size: 0.7rem;
+            cursor: pointer; display: flex; align-items: center; gap: 4px; transition: 0.2s;
+        }
+        .strobe-btn.active { background: #6610f2; color: #fff; }
+
+        .motion-badge {
+            font-size: 0.6rem; padding: 2px 5px; border-radius: 4px;
+            background: #e2e6ea; color: #666; border: 1px solid #ced4da; margin-left: 5px;
+        }
+
+        .btn-group { display: flex; gap: 6px; margin-left: auto; align-items: center; }
+        button.action-btn { 
+            padding: 4px 10px; cursor: pointer; background: #007bff; color: white; 
+            border: none; border-radius: 4px; font-weight: bold; font-size: 0.75rem;
+            box-shadow: 0 2px 4px rgba(0,123,255,0.2); transition: 0.1s;
+        }
+        button.action-btn:active { transform: translateY(1px); }
+        button.reset { background: #fff; color: #dc3545; border: 1px solid #dc3545; }
+        button.reset:hover { background: #dc3545; color: white; }
+        
+        .status-badge { 
+            background: #e9ecef; color: #666; padding: 2px 6px; border-radius: 3px; 
+            font-size: 0.65rem; font-weight: bold; width: 44px; text-align: center;
+        }
+        .status-badge.active { background: #d4edda; color: #155724; }
+        
+        /* --- メインエリア --- */
+        .main-container { 
+            display: flex; flex: 1; overflow: hidden; height: 100%; position: relative;
+        }
+
+        .sidebar {
+            width: 280px;
+            background: #fcfcfc;
+            display: flex; flex-direction: column;
+            flex-shrink: 0;
+            z-index: 10;
+            height: 100%;
+            transition: width 0.35s cubic-bezier(0.25, 1, 0.5, 1);
+            overflow: hidden; 
+        }
+
+        .sidebar.left { border-right: 1px solid #ddd; }
+        .sidebar.right { border-left: 1px solid #ddd; }
+        .sidebar.hidden { width: 0; border: none; }
+
+        .sidebar-header {
+            padding: 4px 8px; background: #f1f3f5; border-bottom: 1px solid #eee; border-top: 1px solid #eee;
+            font-weight: bold; font-size: 0.75rem; color: #555;
+            height: 24px; flex: 0 0 24px;
+            display: flex; justify-content: flex-start; align-items: center; gap: 10px; 
+            white-space: nowrap;
+        }
+        
+        .chart-title {
+            display: inline-block;
+            width: 60px; 
+            text-align: left;
+        }
+
+        .live-val { font-family: monospace; color: #007bff; font-size: 0.75rem; background: #fff; padding: 1px 6px; border-radius: 3px; border: 1px solid #dee2e6;}
+
+        .chart-block {
+            flex: 1; display: flex; flex-direction: column;
+            overflow: hidden; min-height: 100px; border-bottom: 1px solid #f0f0f0;
+        }
+        .chart-wrapper { 
+            flex: 1; position: relative; width: 100%; overflow: hidden;
+            padding: 2px;
+        }
+        .chart-wrapper canvas {
+            display: block; width: 100% !important; height: 100% !important;
+        }
+
+        .canvas-area {
+            flex: 1; position: relative; background: #fff; cursor: grab; overflow: hidden;
+        }
+        .canvas-area:active { cursor: grabbing; }
+
+        canvas#simCanvas { display: block; width: 100%; height: 100%; }
+        
+        .control-hint {
+            position: absolute; bottom: 10px; right: 10px;
+            background: rgba(255,255,255,0.8); padding: 5px 10px;
+            border-radius: 4px; font-size: 0.7rem; color: #666; pointer-events: none;
+            border: 1px solid #ddd;
+        }
+
+        /* --- スマホ横向き (Landscape) 対応 --- */
+        @media screen and (max-height: 500px) and (orientation: landscape) {
+            header { 
+                height: 90px; flex: 0 0 90px; padding: 2px 5px;
+            }
+            .header-top { height: 26px; }
+            .header-bottom { height: 46px; }
+            .app-title { font-size: 0.9rem; }
+            .param-box { height: 38px; min-width: 80px; }
+            .slider-row { height: 20px; }
+            .sidebar { width: 220px; }
+            .btn-group { transform: scale(0.9); transform-origin: right center; }
+            .strobe-btn { padding: 2px 6px; }
+        }
+
+        @media screen and (max-width: 768px) and (orientation: portrait) {
+            .sidebar { width: 200px; }
+        }
+
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-top">
+        <div class="app-title">
+            初期条件を変えて、物体を運動させてみよう！
+            <span id="motion-type" class="motion-badge">斜方投射</span>
+        </div>
+        <div class="btn-group">
+            <button id="btn-strobe" class="strobe-btn" onclick="toggleStrobe()">📸 ストロボ: OFF</button>
+            <div id="status" class="status-badge">待機中</div>
+            <button id="btn-play" class="action-btn" onclick="toggleSimulation()">再生/停止 (Space)</button>
+            <button class="action-btn reset" onclick="resetSimulation()">リセット</button>
+        </div>
+    </div>
+
+    <div class="slider-row">
+        <div class="control-group-label" style="margin-right:8px;">再生位置</div>
+        <div class="time-slider-container">
+            <input type="range" id="time-slider" class="time-slider" min="0" max="100" value="0" step="0.01">
+        </div>
+        <div id="time-display" class="time-label">0.00s</div>
+        <div id="duration-display" class="duration-label">/ 5.0s</div>
+    </div>
+
+    <div class="header-bottom">
+        <div class="control-group">
+            <div class="control-group-label">グラフ表示</div>
+            <div class="btn-row">
+                <button id="toggle-x" class="toggle-btn active" onclick="toggleSidebar('left')"><span class="toggle-indicator"></span> X軸</button>
+                <button id="toggle-y" class="toggle-btn active" onclick="toggleSidebar('right')"><span class="toggle-indicator"></span> Y軸</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="control-group-label">プリセット (モード)</div>
+            <div class="btn-row">
+                <button id="btn-horizontal" class="preset-btn" onclick="setPreset('horizontal')">水平投射</button>
+                <button id="btn-up" class="preset-btn" onclick="setPreset('up')">投げ上げ</button>
+                <button id="btn-down" class="preset-btn" onclick="setPreset('down')">投げ下げ</button>
+                <button id="btn-free" class="preset-btn" onclick="setPreset('free')">自由落下</button>
+            </div>
+        </div>
+
+        <div class="param-box" id="box-g">
+            <div class="param-label">重力加速度 g</div>
+            <select id="planet-select" onchange="changePlanet()">
+                <option value="9.807" selected>地球 (9.81)</option>
+                <option value="1.62">月 (1.62)</option>
+                <option value="3.721">火星 (3.72)</option>
+                <option value="24.79">木星 (24.79)</option>
+                <option value="0">無重力 (0.00)</option>
+            </select>
+        </div>
+
+        <div class="param-box" id="box-m">
+            <div class="param-label">質量 m <span id="val-mass" class="param-val">1.0</span>kg</div>
+            <input type="range" id="input-mass" min="0.1" max="10.0" value="1.0" step="0.1" oninput="updateParams(true)">
+        </div>
+
+        <div class="param-box" id="box-v0">
+            <div class="param-label">初速度 v₀ <span id="val-v0" class="param-val">50</span></div>
+            <input type="range" id="input-v0" min="0" max="150" value="50" step="1" oninput="updateParams(true)">
+        </div>
+
+        <div class="param-box" id="box-ang">
+            <div class="param-label">角度 θ <span id="val-angle" class="param-val">60</span>°</div>
+            <input type="range" id="input-angle" min="-90" max="90" value="60" step="1" oninput="updateParams(true)">
+        </div>
+
+        <div class="param-box speed-box">
+            <div class="param-label">再生速度 <span id="val-speed" class="speed-val">x1.0</span></div>
+            <input type="range" id="input-speed" min="0.5" max="3.0" value="1.0" step="0.1" oninput="updateSpeed()">
+        </div>
+
+        <div class="param-box strobe-box">
+            <div class="param-label">ストロボ間隔 <span id="val-strobe" class="strobe-val">0.10s</span></div>
+            <input type="range" id="input-strobe" min="0.05" max="1.0" value="0.10" step="0.05" oninput="updateStrobeInterval()">
+        </div>
+    </div>
+</header>
+
+<div class="main-container">
+    <div id="sidebar-left" class="sidebar left">
+        <div class="chart-block">
+            <div class="sidebar-header">
+                <span class="chart-title">位置 x</span>
+                <span id="live-x" class="live-val">0.0m</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="xtChart"></canvas></div>
+        </div>
+        <div class="chart-block">
+            <div class="sidebar-header">
+                <span class="chart-title">速度 vx</span>
+                <span id="live-vx" class="live-val">0.0m/s</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="vtChart"></canvas></div>
+        </div>
+        <div class="chart-block">
+            <div class="sidebar-header">
+                <span class="chart-title">加速度 ax</span>
+                <span id="live-ax" class="live-val">0.0m/s²</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="atChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="canvas-area" id="canvas-container">
+        <canvas id="simCanvas"></canvas>
+        <div class="control-hint">🖱 ドラッグ移動 / ⚙️ ホイール拡大縮小 / 🤏 ピンチイン・アウト</div>
+    </div>
+
+    <div id="sidebar-right" class="sidebar right">
+        <div class="chart-block">
+            <div class="sidebar-header">
+                <span class="chart-title">位置 y</span>
+                <span id="live-y" class="live-val">0.0m</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="ytChart"></canvas></div>
+        </div>
+        <div class="chart-block">
+            <div class="sidebar-header">
+                <span class="chart-title">速度 vy</span>
+                <span id="live-vy" class="live-val">0.0m/s</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="vytChart"></canvas></div>
+        </div>
+        <div class="chart-block">
+            <div class="sidebar-header">
+                <span class="chart-title">加速度 ay</span>
+                <span id="live-ay" class="live-val">-9.8m/s²</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="aytChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 変数定義 ---
+    let g = 9.807;
+    let time = 0;
+    let maxSimulationTime = 10.0;
+    
+    let isRunning = false;
+    let animationId = null;
+    let timeScale = 1.0; 
+
+    let isStrobeMode = false;
+    let strobeInterval = 0.1; 
+
+    let v0 = 50, thetaRad = 0;
+    let mass = 1.0; 
+    let vx0 = 0, vy0 = 0;
+    
+    let currentX = 0, currentY = 0;
+    let currentVx = 0, currentVy = 0;
+    
+    let trajectoryFull = []; 
+    let returnTime = null;
+    let peakTime = null;
+
+    let pixelPerMeter = 5.0; 
+    let originX = 50;        
+    let originY = 400;       
+
+    // DOM要素
+    const canvasContainer = document.getElementById('canvas-container');
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const timeDisplay = document.getElementById('time-display');
+    const durationDisplay = document.getElementById('duration-display');
+    const timeSlider = document.getElementById('time-slider');
+    const btnPlay = document.getElementById('btn-play');
+    
+    const liveX = document.getElementById('live-x');
+    const liveVx = document.getElementById('live-vx');
+    const liveAx = document.getElementById('live-ax');
+    const liveY = document.getElementById('live-y');
+    const liveVy = document.getElementById('live-vy');
+    const liveAy = document.getElementById('live-ay');
+
+    const elV0 = document.getElementById('input-v0');
+    const elAngle = document.getElementById('input-angle');
+    const elMass = document.getElementById('input-mass');
+    const elPlanet = document.getElementById('planet-select');
+    const elSpeed = document.getElementById('input-speed');
+    const elStrobe = document.getElementById('input-strobe');
+    const valV0 = document.getElementById('val-v0');
+    const valAngle = document.getElementById('val-angle');
+    const valMass = document.getElementById('val-mass');
+    const valSpeed = document.getElementById('val-speed');
+    const valStrobe = document.getElementById('val-strobe');
+    const motionBadge = document.getElementById('motion-type');
+    const btnStrobe = document.getElementById('btn-strobe');
+
+    const boxG = document.getElementById('box-g');
+    const boxM = document.getElementById('box-m');
+    const boxV0 = document.getElementById('box-v0');
+    const boxAng = document.getElementById('box-ang');
+    
+    const presetBtns = {
+        horizontal: document.getElementById('btn-horizontal'),
+        up: document.getElementById('btn-up'),
+        down: document.getElementById('btn-down'),
+        free: document.getElementById('btn-free')
+    };
+
+    function setStatus(statusType) {
+        if(statusType === 'READY') { statusEl.innerText = '待機中'; statusEl.className = 'status-badge'; }
+        if(statusType === 'RUN')   { statusEl.innerText = '再生中'; statusEl.className = 'status-badge active'; }
+        if(statusType === 'PAUSE') { statusEl.innerText = '一時停止'; statusEl.className = 'status-badge'; }
+        if(statusType === 'END')   { statusEl.innerText = '終了'; statusEl.className = 'status-badge'; }
+    }
+
+    // --- Chart.js ---
+    Chart.defaults.font.family = "-apple-system, sans-serif";
+    Chart.defaults.font.size = 10;
+    Chart.defaults.maintainAspectRatio = false; 
+
+    // 目盛りをスッキリ表示させる関数
+    const formatTick = (value) => {
+        if (value === 0) return '0';
+        const absVal = Math.abs(value);
+        if (absVal >= 100) return String(Math.round(value));
+        if (absVal >= 10)  return String(Number(value.toFixed(1)));
+        return String(Number(value.toFixed(2)));
+    };
+
+    const createChart = (id, label, color, yTitle) => {
+        return new Chart(document.getElementById(id), {
+            type: 'scatter',
+            data: { datasets: [{ 
+                label: label, borderColor: color, backgroundColor: color,
+                borderWidth: 3, // グラフの線を少し太くして視認性を向上 (1.5 -> 3)
+                showLine: true, pointRadius: 0, pointHoverRadius: 3, data: [] 
+            }]},
+            options: {
+                responsive: true, maintainAspectRatio: false, animation: false,
+                plugins: { legend: {display: false} },
+                scales: { 
+                    x: { 
+                        type: 'linear', min: 0, 
+                        title: { display: true, text: '時間 t [s]', font: {size: 10, weight: 'bold'}, padding: {top: 0, bottom: 0} },
+                        border: { display: true, color: '#333', width: 1 },
+                        grid: { 
+                            color: '#f0f0f0',
+                            tickLength: 0
+                        }, 
+                        ticks: { 
+                            maxTicksLimit: 4, 
+                            callback: formatTick,
+                            align: 'start',
+                            font: { family: 'monospace', size: 10 }
+                        } 
+                    }, 
+                    y: { 
+                        type: 'linear', 
+                        title: { 
+                            display: true, 
+                            text: yTitle, 
+                            font: {size: 10, weight: 'bold'}, 
+                            padding: {bottom: 8} 
+                        },
+                        border: { display: true, color: '#333', width: 1 }, 
+                        grid: { 
+                            color: (ctx) => (ctx.tick.value === 0 ? '#333' : '#f0f0f0'),
+                            lineWidth: (ctx) => (ctx.tick.value === 0 ? 1.5 : 1),
+                            tickLength: 0
+                        }, 
+                        ticks: { 
+                            maxTicksLimit: 5, 
+                            callback: formatTick,
+                            font: { family: 'monospace', size: 10 },
+                            padding: 4
+                        } 
+                    } 
+                },
+                layout: { padding: { left: 5, right: 10, top: 5, bottom: 0 } }
+            }
+        });
+    };
+
+    // グラフ生成
+    const charts = [
+        createChart('xtChart', '位置 x', '#007bff', 'x [m]'),
+        createChart('vtChart', '速度 vx', '#007bff', 'vx [m/s]'),
+        createChart('atChart', '加速度 ax', '#007bff', 'ax [m/s²]'),
+        createChart('ytChart', '位置 y', '#e83e8c', 'y [m]'),
+        createChart('vytChart', '速度 vy', '#e83e8c', 'vy [m/s]'),
+        createChart('aytChart', '加速度 ay', '#e83e8c', 'ay [m/s²]')
+    ];
+    const [xt, vt, at, yt, vyt, ayt] = charts;
+
+    // --- イベントリスナー ---
+    timeSlider.addEventListener('input', (e) => {
+        if(isRunning) pauseSimulation();
+        const t = parseFloat(e.target.value);
+        updateAllToTime(t);
+    });
+
+    const sidebars = document.querySelectorAll('.sidebar');
+    sidebars.forEach(sb => {
+        sb.addEventListener('transitionend', () => {
+            charts.forEach(c => c.resize());
+            handleResize(); 
+        });
+    });
+
+    function toggleSidebar(side) {
+        const el = document.getElementById(side === 'left' ? 'sidebar-left' : 'sidebar-right');
+        const btn = document.getElementById(side === 'left' ? 'toggle-x' : 'toggle-y');
+        if (el.classList.contains('hidden')) {
+            el.classList.remove('hidden'); btn.classList.add('active');
+        } else {
+            el.classList.add('hidden'); btn.classList.remove('active');
+        }
+    }
+
+    // --- 物理計算と更新ロジック ---
+    function getPhysicsStateAt(t) {
+        const gActive = (g === 0) ? 0 : g;
+        const x = vx0 * t;
+        const y = vy0 * t - 0.5 * gActive * t * t;
+        const vx = vx0;
+        const vy = vy0 - gActive * t;
+        const ax = 0;
+        const ay = (g === 0) ? 0 : -g;
+        return { x, y, vx, vy, ax, ay };
+    }
+
+    function updateParams(fromUser = false) {
+        v0 = parseFloat(elV0.value);
+        mass = parseFloat(elMass.value);
+        const deg = parseFloat(elAngle.value);
+        
+        thetaRad = deg * (Math.PI / 180);
+        vx0 = v0 * Math.cos(thetaRad);
+        vy0 = v0 * Math.sin(thetaRad);
+        
+        if (Math.abs(Math.abs(deg) - 90) < 0.1) { vx0 = 0; vy0 = (deg < 0) ? -v0 : v0; }
+        if (v0 === 0) { vx0 = 0; vy0 = 0; }
+
+        valV0.innerText = v0; valAngle.innerText = deg; valMass.innerText = mass.toFixed(1);
+        let label = "斜方投射";
+        if(v0 === 0) label = "自由落下";
+        else if(deg === 0) label = "水平投射";
+        else if(deg === 90) label = "鉛直投げ上げ";
+        else if(deg === -90) label = "鉛直投げ下ろし";
+        motionBadge.innerText = label;
+
+        if (fromUser) Object.values(presetBtns).forEach(btn => btn.classList.remove('active'));
+
+        const gActive = (g === 0) ? 0.001 : g;
+        let T_end = 5.0;
+        returnTime = null; 
+        peakTime = null;
+
+        if (g > 0) {
+            if (vy0 > 0) {
+                const t_impact = (2 * vy0) / gActive;
+                returnTime = t_impact; 
+                peakTime = vy0 / gActive;
+                T_end = t_impact * 1.5; 
+                if (T_end < 2.0) T_end = 2.0;
+            } else if (vy0 <= 0) {
+                const a_q = 0.5 * gActive; const b_q = -vy0; const c_q = -200;
+                T_end = (-b_q + Math.sqrt(b_q*b_q - 4*a_q*c_q)) / (2*a_q);
+            }
+        } else {
+            T_end = 10.0; 
+        }
+
+        maxSimulationTime = parseFloat(T_end.toFixed(2));
+        timeSlider.max = maxSimulationTime;
+        durationDisplay.innerText = "/ " + maxSimulationTime.toFixed(2) + "s";
+
+        trajectoryFull = [];
+        for(let t=0; t<=maxSimulationTime; t+=0.1) {
+            trajectoryFull.push(getPhysicsStateAt(t));
+        }
+
+        setFixedChartScales(maxSimulationTime);
+
+        if (fromUser) {
+            resetSimulation();
+        } else {
+            updateAllToTime(0);
+            // 自動フィット機能(autoFitView)の呼び出しを削除し、ユーザー操作のみに限定
+        }
+    }
+
+    function setFixedChartScales(tMax) {
+        const gActive = (g === 0) ? 0.001 : g;
+        let xMax = Math.abs(vx0 * tMax); if(xMax < 10) xMax = 10;
+        let vyMax = Math.abs(vy0) + Math.abs(gActive * tMax);
+        let yMaxVal = (vy0 > 0 && g > 0) ? (vy0 * vy0) / (2 * gActive) * 1.2 : 10;
+        let yMinVal = vy0 * tMax - 0.5 * gActive * tMax * tMax;
+        
+        if(yMinVal > -10) yMinVal = -10;
+        if(yMaxVal < 10) yMaxVal = 10;
+
+        // 原点(0,0)が分かりやすいようにスケールを固定
+        xt.options.scales.x.max = tMax; xt.options.scales.y.min = 0; xt.options.scales.y.max = xMax;
+        xt.options.scales.x.border.width = 1.5; // 0mの横線を他のグラフの0ライン(太さ1.5)に合わせる
+
+        vt.options.scales.x.max = tMax; vt.options.scales.y.min = -vyMax; vt.options.scales.y.max = vyMax;
+        vt.options.scales.x.border.width = 1;
+
+        at.options.scales.x.max = tMax; at.options.scales.y.min = -15; at.options.scales.y.max = 15;
+        at.options.scales.x.border.width = 1;
+
+        // 位置yはマイナスにならない場合は0を最小値(原点)に固定
+        yt.options.scales.x.max = tMax; 
+        yt.options.scales.y.min = (yMinVal >= 0) ? 0 : yMinVal; 
+        yt.options.scales.y.max = yMaxVal;
+        yt.options.scales.x.border.width = (yt.options.scales.y.min === 0) ? 1.5 : 1; // 0が下端の場合は太くする
+
+        vyt.options.scales.x.max = tMax; vyt.options.scales.y.min = -vyMax; vyt.options.scales.y.max = vyMax;
+        vyt.options.scales.x.border.width = 1;
+
+        ayt.options.scales.x.max = tMax; ayt.options.scales.y.min = -15; ayt.options.scales.y.max = 15;
+        ayt.options.scales.x.border.width = 1;
+
+        charts.forEach(c => c.update());
+    }
+
+    function updateAllToTime(t) {
+        if(t < 0) t = 0;
+        if(t > maxSimulationTime) t = maxSimulationTime;
+        time = t;
+        timeSlider.value = time; 
+
+        const state = getPhysicsStateAt(time);
+        currentX = state.x; currentY = state.y;
+        currentVx = state.vx; currentVy = state.vy;
+
+        updateLiveValues(state);
+        drawFrame();
+        updateChartsDynamically(t);
+    }
+
+    function updateChartsDynamically(nowT) {
+        const step = maxSimulationTime > 10 ? 0.2 : 0.1; 
+        const dataX = [], dataVx = [], dataAx = [];
+        const dataY = [], dataVy = [], dataAy = [];
+
+        for(let t=0; t <= nowT + 0.01; t += step) {
+            const s = getPhysicsStateAt(t);
+            dataX.push({x: t, y: s.x});
+            dataVx.push({x: t, y: s.vx});
+            dataAx.push({x: t, y: s.ax});
+            dataY.push({x: t, y: s.y});
+            dataVy.push({x: t, y: s.vy});
+            dataAy.push({x: t, y: s.ay});
+        }
+        
+        const cur = getPhysicsStateAt(nowT);
+        if (dataX.length === 0 || nowT - dataX[dataX.length-1].x > 0.01) {
+             dataX.push({x: nowT, y: cur.x});
+             dataVx.push({x: nowT, y: cur.vx}); dataAx.push({x: nowT, y: cur.ax});
+             dataY.push({x: nowT, y: cur.y}); dataVy.push({x: nowT, y: cur.vy}); dataAy.push({x: nowT, y: cur.ay});
+        }
+
+        xt.data.datasets[0].data = dataX;
+        vt.data.datasets[0].data = dataVx;
+        at.data.datasets[0].data = dataAx;
+        yt.data.datasets[0].data = dataY;
+        vyt.data.datasets[0].data = dataVy;
+        ayt.data.datasets[0].data = dataAy;
+
+        charts.forEach(c => c.update('none'));
+    }
+
+    function updateLiveValues(s) {
+        liveX.innerText = `x: ${s.x.toFixed(1)}m`;
+        liveY.innerText = `y: ${s.y.toFixed(1)}m`;
+        liveVx.innerText = `vx: ${s.vx.toFixed(1)}m/s`; 
+        liveVy.innerText = `vy: ${s.vy.toFixed(1)}m/s`;
+        liveAx.innerText = `ax: ${s.ax.toFixed(2)}m/s²`;
+        liveAy.innerText = `ay: ${s.ay.toFixed(2)}m/s²`;
+        timeDisplay.innerText = `${time.toFixed(2)}s`;
+    }
+
+    function loop() {
+        if(!isRunning) return;
+        const dt = (1/60) * timeScale;
+        let nextTime = time + dt;
+
+        if (nextTime >= maxSimulationTime) {
+            nextTime = maxSimulationTime;
+            isRunning = false;
+            btnPlay.innerText = "再生 (Space)";
+            setStatus('END');
+        }
+        updateAllToTime(nextTime);
+        if(isRunning) animationId = requestAnimationFrame(loop);
+    }
+
+    // --- 描画関数 ---
+    function toScreenX(physX) { return originX + physX * pixelPerMeter; }
+    function toScreenY(physY) { return originY - physY * pixelPerMeter; }
+    
+    function drawFrame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // グリッド
+        ctx.strokeStyle = '#e9ecef'; ctx.lineWidth = 1; ctx.beginPath();
+        const gridStep = 10; 
+        for (let x = -500; x <= 1500; x += gridStep) {
+            const sx = toScreenX(x); if(sx<0 || sx>canvas.width) continue;
+            ctx.moveTo(sx, 0); ctx.lineTo(sx, canvas.height);
+        }
+        for (let y = -500; y <= 1500; y += gridStep) {
+            const sy = toScreenY(y); if(sy<0 || sy>canvas.height) continue;
+            ctx.moveTo(0, sy); ctx.lineTo(canvas.width, sy);
+        }
+        ctx.stroke();
+
+        // 軸
+        ctx.strokeStyle = '#333'; ctx.lineWidth = 2; 
+        ctx.beginPath(); ctx.moveTo(0, originY); ctx.lineTo(canvas.width, originY); ctx.stroke(); 
+        ctx.beginPath(); ctx.moveTo(originX, 0); ctx.lineTo(originX, canvas.height); ctx.stroke();
+
+        const radius = 6 * Math.pow(mass, 0.33);
+
+        // 最高点マーカー
+        if (peakTime !== null && time >= peakTime) {
+            const pState = getPhysicsStateAt(peakTime);
+            const pX = toScreenX(pState.x);
+            const pY = toScreenY(pState.y);
+            
+            if (pX > 0 && pX < canvas.width && pY > 0 && pY < canvas.height) {
+                ctx.fillStyle = '#fd7e14';
+                ctx.beginPath(); ctx.arc(pX, pY, 4, 0, Math.PI*2); ctx.fill();
+                ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+                ctx.fillText(`t=${peakTime.toFixed(2)}s`, pX, pY - 15);
+            }
+        }
+
+        // 着地地点マーカー
+        if (returnTime !== null && returnTime > 0.1 && time >= returnTime) {
+            const retState = getPhysicsStateAt(returnTime);
+            const rX = toScreenX(retState.x);
+            const rY = originY; 
+            if (rX > 0 && rX < canvas.width) {
+                ctx.fillStyle = '#198754';
+                ctx.beginPath(); ctx.moveTo(rX, rY); ctx.lineTo(rX - 5, rY + 8); ctx.lineTo(rX + 5, rY + 8); ctx.fill();
+                ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+                ctx.fillText(`t=${returnTime.toFixed(2)}s`, rX, rY - 15);
+            }
+        }
+
+        // ストロボ
+        if (isStrobeMode) {
+            for (let t=0; t <= time; t += strobeInterval) {
+                const s = getPhysicsStateAt(t);
+                const sx = toScreenX(s.x); 
+                const sy = toScreenY(s.y);
+                if(sx<-50 || sx>canvas.width+50 || sy<-50 || sy>canvas.height+50) continue;
+
+                ctx.strokeStyle = 'rgba(150, 150, 150, 0.3)'; 
+                ctx.lineWidth = 1; ctx.setLineDash([2,2]);
+                ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, originY); ctx.stroke(); 
+                ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(originX, sy); ctx.stroke(); 
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = 'rgba(0, 123, 255, 0.2)'; 
+                ctx.beginPath(); ctx.arc(sx, originY, radius, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = 'rgba(232, 62, 140, 0.2)'; 
+                ctx.beginPath(); ctx.arc(originX, sy, radius, 0, Math.PI*2); ctx.fill();
+
+                ctx.globalAlpha = 0.4; ctx.fillStyle = '#666';
+                ctx.beginPath(); ctx.arc(sx, sy, radius, 0, Math.PI*2); ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        // 予測線
+        ctx.beginPath(); ctx.strokeStyle = '#999'; ctx.lineWidth = 1; ctx.setLineDash([4,4]);
+        let first = true;
+        for(let p of trajectoryFull) {
+            const sx = toScreenX(p.x); const sy = toScreenY(p.y);
+            if (first) { ctx.moveTo(sx, sy); first = false; } else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+
+        // 現在位置
+        const cx = toScreenX(currentX); const cy = toScreenY(currentY);
+        
+        ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1; ctx.setLineDash([2,2]);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, originY); ctx.stroke(); 
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(originX, cy); ctx.stroke(); 
+        ctx.setLineDash([]);
+        
+        ctx.fillStyle = 'rgba(0, 123, 255, 0.4)'; ctx.beginPath(); ctx.arc(cx, originY, radius, 0, Math.PI*2); ctx.fill(); 
+        ctx.fillStyle = 'rgba(232, 62, 140, 0.4)'; ctx.beginPath(); ctx.arc(originX, cy, radius, 0, Math.PI*2); ctx.fill(); 
+
+        ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI*2); ctx.fill();
+
+        // 初速度ベクトル
+        if(time === 0 && v0 > 0) {
+            const vLen = Math.min(v0 * pixelPerMeter * 0.5, 300); 
+            const curAngle = Math.atan2(vy0, vx0);
+            drawArrow(ctx, cx, cy, cx + vLen*Math.cos(curAngle), cy - vLen*Math.sin(curAngle), '#28a745');
+        }
+
+        if(g !== 0) {
+            drawArrow(ctx, cx, cy, cx, cy + 25 * mass, '#dc3545'); 
+        }
+    }
+
+    function toggleStrobe() {
+        isStrobeMode = !isStrobeMode;
+        btnStrobe.classList.toggle('active');
+        btnStrobe.innerText = isStrobeMode ? "📸 ストロボ: ON" : "📸 ストロボ: OFF";
+        drawFrame();
+    }
+
+    function updateStrobeInterval() {
+        strobeInterval = parseFloat(elStrobe.value);
+        valStrobe.innerText = strobeInterval.toFixed(2) + "s";
+        if(isStrobeMode) drawFrame(); 
+    }
+
+    function pauseSimulation() {
+        isRunning = false;
+        if(animationId) cancelAnimationFrame(animationId);
+        btnPlay.innerText = "再生 (Space)";
+        setStatus('PAUSE');
+        setInputsDisabled(false);
+    }
+
+    function startSimulation() {
+        isRunning = true;
+        btnPlay.innerText = "一時停止 (Space)";
+        setStatus('RUN');
+        setInputsDisabled(true);
+        if(time >= maxSimulationTime) time = 0;
+        loop();
+    }
+
+    function toggleSimulation() {
+        if (isRunning) pauseSimulation();
+        else startSimulation();
+    }
+
+    function resetSimulation() {
+        pauseSimulation();
+        setStatus('READY');
+        updateAllToTime(0);
+        setInputsDisabled(false);
+    }
+
+    function setInputsDisabled(disabled) {
+        elV0.disabled = disabled; elAngle.disabled = disabled;
+        elMass.disabled = disabled; elPlanet.disabled = disabled;
+        const action = disabled ? 'add' : 'remove';
+        boxV0.classList[action]('disabled');
+        boxAng.classList[action]('disabled');
+        boxM.classList[action]('disabled');
+        boxG.classList[action]('disabled');
+    }
+
+    function changePlanet() { g = parseFloat(elPlanet.value); updateParams(false); }
+    function setPreset(mode) {
+        resetSimulation();
+        Object.values(presetBtns).forEach(btn => btn.classList.remove('active'));
+        if(presetBtns[mode]) presetBtns[mode].classList.add('active');
+        if (mode === 'horizontal') { elAngle.value = 0; if(parseFloat(elV0.value)===0) elV0.value=30; }
+        else if (mode === 'up') { elAngle.value = 90; if(parseFloat(elV0.value)===0) elV0.value=50; }
+        else if (mode === 'down') { elAngle.value = -90; if(parseFloat(elV0.value)===0) elV0.value=20; }
+        else if (mode === 'free') { elV0.value = 0; elAngle.value = -90; }
+        updateParams(false);
+    }
+    function updateSpeed() { timeScale = parseFloat(elSpeed.value); valSpeed.innerText = "x" + timeScale.toFixed(1); }
+
+    function toPhysX(screenX) { return (screenX - originX) / pixelPerMeter; }
+    function toPhysY(screenY) { return (originY - screenY) / pixelPerMeter; }
+    
+    let isDragging = false; let lastX, lastY;
+    let lastPinchDist = null; 
+    let lastPinchCenter = null; // ピンチの中心座標を記憶
+
+    canvas.addEventListener('mousedown', e => { isDragging=true; lastX=e.clientX; lastY=e.clientY; canvasContainer.style.cursor='grabbing'; });
+    window.addEventListener('mousemove', e => {
+        if(!isDragging) return;
+        originX += e.clientX - lastX; originY += e.clientY - lastY;
+        lastX=e.clientX; lastY=e.clientY;
+        requestAnimationFrame(drawFrame); 
+    });
+    window.addEventListener('mouseup', () => { isDragging=false; canvasContainer.style.cursor='grab'; });
+    
+    canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        const zoomIntensity = 0.002;
+        const factor = Math.exp(-e.deltaY * zoomIntensity);
+        
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left; const my = e.clientY - rect.top;
+        const px = toPhysX(mx); const py = toPhysY(my);
+        
+        pixelPerMeter *= factor; 
+        if(pixelPerMeter<0.1) pixelPerMeter=0.1; 
+        if(pixelPerMeter>1000) pixelPerMeter=1000;
+        
+        originX = mx - px * pixelPerMeter; originY = my + py * pixelPerMeter;
+        requestAnimationFrame(drawFrame);
+    }, {passive:false});
+
+    // タッチパネル操作（ピンチズーム・スムーズ移動対応）
+    canvas.addEventListener('touchstart', e => {
+        if(e.touches.length === 1) {
+            isDragging = true; 
+            lastX = e.touches[0].clientX; 
+            lastY = e.touches[0].clientY;
+            lastPinchDist = null;
+        } else if (e.touches.length === 2) {
+            isDragging = false;
+            lastPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            lastPinchCenter = {
+                x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+                y: (e.touches[0].clientY + e.touches[1].clientY) / 2
+            };
+        }
+    }, {passive:false});
+
+    canvas.addEventListener('touchmove', e => {
+        e.preventDefault(); // 画面全体のスクロールを防ぐ
+        if(e.touches.length === 1 && isDragging) {
+            originX += e.touches[0].clientX - lastX; originY += e.touches[0].clientY - lastY;
+            lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+            requestAnimationFrame(drawFrame);
+        } else if (e.touches.length === 2 && lastPinchDist && lastPinchCenter) {
+            const currentDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            const currentCenter = {
+                x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+                y: (e.touches[0].clientY + e.touches[1].clientY) / 2
+            };
+
+            // 1. ピンチ中心の移動分だけ画面を平行移動(パン)
+            originX += currentCenter.x - lastPinchCenter.x;
+            originY += currentCenter.y - lastPinchCenter.y;
+            
+            // 2. ズームの適用
+            // 修正: 倍率が0以下にならないように「べき乗」を使って感度を上げる
+            const pinchSensitivity = 2.5; 
+            const factor = Math.pow(currentDist / lastPinchDist, pinchSensitivity);
+            
+            const rect = canvas.getBoundingClientRect();
+            const mx = currentCenter.x - rect.left; 
+            const my = currentCenter.y - rect.top;
+            const px = toPhysX(mx); const py = toPhysY(my);
+
+            pixelPerMeter *= factor; 
+            if(pixelPerMeter<0.1) pixelPerMeter=0.1; 
+            if(pixelPerMeter>1000) pixelPerMeter=1000;
+
+            originX = mx - px * pixelPerMeter; 
+            originY = my + py * pixelPerMeter;
+            
+            lastPinchDist = currentDist;
+            lastPinchCenter = currentCenter;
+            
+            requestAnimationFrame(drawFrame);
+        }
+    }, {passive:false});
+
+    canvas.addEventListener('touchend', e => { 
+        if (e.touches.length === 0) {
+            isDragging = false; 
+            lastPinchDist = null;
+            lastPinchCenter = null;
+        } else if (e.touches.length === 1) {
+            // 2本指から1本指に離したとき、ジャンプしないようドラッグ操作に自然に引き継ぐ
+            isDragging = true;
+            lastX = e.touches[0].clientX;
+            lastY = e.touches[0].clientY;
+            lastPinchDist = null;
+            lastPinchCenter = null;
+        }
+    });
+
+    function drawArrow(ctx, x1, y1, x2, y2, color) {
+        const angle = Math.atan2(y2-y1, x2-x1);
+        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        const h = 10;
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2-h*Math.cos(angle-Math.PI/6), y2-h*Math.sin(angle-Math.PI/6));
+        ctx.lineTo(x2-h*Math.cos(angle+Math.PI/6), y2-h*Math.sin(angle+Math.PI/6));
+        ctx.closePath(); ctx.fill();
+    }
+
+    function autoFitView() {
+        const w = canvas.width; const h = canvas.height;
+        let maxX = 10, maxY = 10, minY = 0;
+        for(let p of trajectoryFull) {
+            if(Math.abs(p.x) > maxX) maxX = Math.abs(p.x);
+            if(p.y > maxY) maxY = p.y;
+            if(p.y < minY) minY = p.y;
+        }
+        const rangeY = (maxY - minY) || 10;
+        const scX = (w * 0.7) / maxX; const scY = (h * 0.7) / rangeY;
+        pixelPerMeter = Math.min(scX, scY);
+        originX = w * 0.15;
+        originY = h - (h * 0.2);
+        if(minY < -10) originY = h * 0.5;
+    }
+    
+    function handleResize() { 
+        canvas.width = canvasContainer.clientWidth; 
+        canvas.height = canvasContainer.clientHeight; 
+        drawFrame();
+    }
+    window.addEventListener('resize', handleResize);
+    document.addEventListener('keydown', e => { if(e.code === 'Space') { e.preventDefault(); toggleSimulation(); } });
+
+    window.onload = () => { 
+        handleResize(); 
+        updateParams(false); 
+        autoFitView(); // 初回ロード時のみ画角を調整
+    };
+</script>
+</body>
+</html>
